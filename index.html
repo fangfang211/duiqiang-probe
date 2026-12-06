@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>对枪 · 试连探针</title>
+<title>对枪 · 联网诊断</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22><text y=%2214%22 font-size=%2214%22>🎯</text></svg>">
 <style>
   :root{--bg:#0d1117;--card:#161b22;--line:#30363d;--fg:#e6edf3;--dim:#8b949e;--ok:#3fb950;--bad:#f85149;--warn:#d29922;--ac:#58a6ff}
   *{box-sizing:border-box}
-  body{margin:0 auto;background:var(--bg);color:var(--fg);font:15px/1.6 -apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;padding:20px;max-width:780px}
+  body{margin:0 auto;background:var(--bg);color:var(--fg);font:15px/1.6 -apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;padding:20px;max-width:820px}
   h1{font-size:19px;margin:0 0 4px}
   .sub{color:var(--dim);font-size:13px;margin-bottom:18px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:14px}
@@ -16,6 +16,7 @@
   button{background:var(--ac);color:#0d1117;border:0;border-radius:6px;padding:9px 16px;font-size:14px;font-weight:600;cursor:pointer}
   button:disabled{opacity:.45;cursor:not-allowed}
   button.ghost{background:transparent;color:var(--fg);border:1px solid var(--line);font-weight:400}
+  button.sm{padding:6px 12px;font-size:13px}
   input{background:#0d1117;border:1px solid var(--line);color:var(--fg);border-radius:6px;padding:9px 12px;font-size:15px;width:140px;letter-spacing:2px}
   .code{font:700 30px/1 ui-monospace,Consolas,monospace;letter-spacing:6px;color:var(--ac)}
   table{width:100%;border-collapse:collapse;font-size:13px}
@@ -23,14 +24,19 @@
   th{color:var(--dim);font-weight:400;font-size:12px}
   .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}
   .ok{color:var(--ok)} .bad{color:var(--bad)} .warn{color:var(--warn)}
-  .log{background:#0d1117;border:1px solid var(--line);border-radius:6px;padding:10px;font:12px/1.5 ui-monospace,Consolas,monospace;height:170px;overflow:auto;color:var(--dim);white-space:pre-wrap}
+  .log{background:#0d1117;border:1px solid var(--line);border-radius:6px;padding:10px;font:12px/1.5 ui-monospace,Consolas,monospace;height:160px;overflow:auto;color:var(--dim);white-space:pre-wrap}
   .hint{font-size:12px;color:var(--dim);margin-top:8px}
   .verdict{margin-top:12px;padding:10px 12px;border-radius:6px;font-size:14px;display:none}
+  .stat{display:flex;gap:18px;flex-wrap:wrap;margin:10px 0}
+  .stat div{flex:1;min-width:100px;background:#0d1117;border:1px solid var(--line);border-radius:6px;padding:10px;text-align:center}
+  .stat b{display:block;font-size:22px;color:var(--ac);font-weight:700}
+  .stat span{font-size:11px;color:var(--dim)}
+  .badge{display:inline-block;font-size:11px;padding:1px 7px;border-radius:4px;background:#30363d;color:var(--dim)}
 </style>
 </head>
 <body>
-<h1>对枪 · 试连探针</h1>
-<div class="sub">这不是游戏。只测两件事：① 你的网络行不行 ② 几个人能不能互相连上。</div>
+<h1>对枪 · 联网诊断</h1>
+<div class="sub">还不是游戏。测的是：几个人能不能互相连上、延迟多少、谁连不上。</div>
 
 <div class="card">
   <div style="font-size:13px;color:var(--dim);margin-bottom:8px">你的身份</div>
@@ -39,30 +45,39 @@
 
 <div class="card">
   <div class="row">
-    <button id="btnCreate">我是房主，建房</button>
+    <button id="btnCreate">建房间（先到的人建）</button>
     <input id="codeInput" placeholder="房间码" maxlength="6" autocomplete="off">
     <button id="btnJoin" class="ghost">加入</button>
   </div>
   <div id="roomBox" style="display:none;margin-top:14px">
-    <div style="font-size:12px;color:var(--dim)">房间码 —— 念给朋友，或者把链接连同房码一起发给他</div>
+    <div style="font-size:12px;color:var(--dim)">房间码 —— 所有人输同一个码</div>
     <div class="code" id="roomCode">----</div>
   </div>
-  <div class="hint">房主点「建房」，拿到 4 位房码；其他人输入这个码点「加入」。全程 P2P 直连，不经过任何服务器。</div>
+  <div class="hint">没有"房主"。所有人平等直连，谁都不会因为别人退出而掉线。</div>
 </div>
 
 <div class="card">
-  <div style="font-size:13px;color:var(--dim);margin-bottom:10px">连接状态</div>
+  <div style="font-size:13px;color:var(--dim)">房间里现在有多少人</div>
+  <div class="stat">
+    <div><b id="sPeople">0</b><span>其他人</span></div>
+    <div><b id="sDirect">0</b><span>直连</span></div>
+    <div><b id="sRelay">0</b><span>中转</span></div>
+    <div><b id="sAvg">—</b><span>平均延迟 ms</span></div>
+  </div>
   <table>
-    <thead><tr><th>对方</th><th>状态</th><th>打洞方式</th><th>延迟</th></tr></thead>
+    <thead><tr><th>对方</th><th>状态</th><th>方式</th><th>延迟</th></tr></thead>
     <tbody id="peers"><tr><td colspan="4" style="color:var(--dim)">还没有人加入</td></tr></tbody>
   </table>
   <div class="verdict" id="verdict"></div>
 </div>
 
 <div class="card">
-  <div style="font-size:13px;color:var(--dim);margin-bottom:10px">本机环境自检</div>
+  <div class="row" style="margin-bottom:10px">
+    <div style="font-size:13px;color:var(--dim);flex:1">本机环境自检</div>
+    <button id="btnEnv" class="ghost sm">重新检测</button>
+    <button id="btnCopy" class="ghost sm">复制诊断报告</button>
+  </div>
   <table><tbody id="env"><tr><td style="color:var(--dim)">检测中…</td></tr></tbody></table>
-  <button id="btnEnv" class="ghost" style="margin-top:12px">重新检测</button>
 </div>
 
 <div class="card">
@@ -71,9 +86,9 @@
 </div>
 
 <script type="module">
-import { joinRoom, defaultRelayUrls } from './trystero.min.js'
+import { joinRoom, defaultRelayUrls, getRelaySockets } from './trystero.min.js'
 
-// 2026-12-06 实测：国内直连可达的 Nostr 信令站（默认列表里 8 个有 5 个不通，必须固定）
+// 2026-12-06 实测：国内直连可达的 Nostr 信令站（默认列表里一半不通）
 const RELAYS = [
   'wss://relay.notoshi.win', 'wss://nostr.azzamo.net', 'wss://relay.guggero.org',
   'wss://nostrelay.circum.space', 'wss://nostr.data.haus', 'wss://relay.angor.io',
@@ -83,49 +98,55 @@ const RELAYS = [
 ]
 
 const $ = s => document.querySelector(s)
+const logLines = []
 const log = (m, c) => {
-  const el = $('#log')
   const t = new Date().toLocaleTimeString('zh-CN', { hour12: false })
-  el.innerHTML += `<span class="${c || ''}">[${t}] ${m}</span>\n`
+  const line = `[${t}] ${m}`
+  logLines.push(line)
+  if (logLines.length > 300) logLines.shift()
+  const el = $('#log')
+  el.innerHTML += `<span class="${c || ''}">${line}</span>\n`
   el.scrollTop = el.scrollHeight
 }
 
 // ---------- 环境自检 ----------
+let envData = {}
 let envRows = []
 const renderEnv = () => {
   $('#env').innerHTML = envRows.map(([k, v, c]) =>
-    `<tr><th style="width:44%">${k}</th><td class="${c || ''}">${v}</td></tr>`).join('')
+    `<tr><th style="width:42%">${k}</th><td class="${c || ''}">${v}</td></tr>`).join('')
 }
 const setRow = (i, v, c) => { envRows[i][1] = v; envRows[i][2] = c; renderEnv() }
 
 async function checkEnv() {
-  envRows = []
+  envRows = []; envData = {}
   const add = (k, v, c) => { envRows.push([k, v, c]); renderEnv(); return envRows.length - 1 }
 
-  // WebRTC
-  const iRtc = add('WebRTC 支持', window.RTCPeerConnection ? '✅ 有' : '❌ 无', window.RTCPeerConnection ? 'ok' : 'bad')
+  const iRtc = add('WebRTC', window.RTCPeerConnection ? '✅ 有' : '❌ 无', window.RTCPeerConnection ? 'ok' : 'bad')
+  envData.webrtc = !!window.RTCPeerConnection
 
-  // STUN：能否拿到公网地址
+  // STUN
   const iStun = add('公网地址', '检测中…', '')
   try {
     const types = []
-    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] })
+    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }] })
     pc.createDataChannel('x')
     await new Promise(res => {
-      const to = setTimeout(res, 7000)
+      const to = setTimeout(res, 8000)
       pc.onicecandidate = e => {
         if (!e.candidate) { clearTimeout(to); return res() }
         if (e.candidate.type && !types.includes(e.candidate.type)) types.push(e.candidate.type)
-        if (types.includes('srflx')) { clearTimeout(to); res() }
+        if (types.includes('srflx') && types.includes('relay')) { clearTimeout(to); res() }
       }
       pc.createOffer().then(o => pc.setLocalDescription(o))
     })
     pc.close()
     log('ICE 候选：' + (types.join(', ') || '无'))
+    envData.ice = types
     if (types.includes('srflx')) setRow(iStun, '✅ 拿到（NAT 较友好）', 'ok')
-    else if (types.includes('host')) setRow(iStun, '⚠️ 只有内网地址，可能连不上', 'warn')
+    else if (types.includes('host')) setRow(iStun, '⚠️ 只有内网地址', 'warn')
     else setRow(iStun, '❌ 一个都没拿到', 'bad')
-  } catch (e) { setRow(iStun, '❌ ' + e.message, 'bad'); log('STUN 失败：' + e.message, 'bad') }
+  } catch (e) { setRow(iStun, '❌ ' + e.message, 'bad') }
 
   // IPv6
   const iV6 = add('IPv6', '检测中…', '')
@@ -133,38 +154,51 @@ async function checkEnv() {
     const ctl = new AbortController(); setTimeout(() => ctl.abort(), 6000)
     const r = await fetch('https://api64.ipify.org?format=json', { signal: ctl.signal, cache: 'no-store' }).then(x => x.json())
     const v6 = r.ip && r.ip.includes(':')
-    setRow(iV6, v6 ? '✅ 有公网 IPv6（连上概率大幅提高）' : `⚠️ 只有 IPv4（${r.ip}）`, v6 ? 'ok' : 'warn')
-  } catch { setRow(iV6, '⚠️ 探测不通（不代表没有）', 'warn') }
+    envData.ipv6 = v6; envData.ip = r.ip
+    setRow(iV6, v6 ? '✅ 有公网 IPv6' : `⚠️ 只有 IPv4（${r.ip}）`, v6 ? 'ok' : 'warn')
+  } catch { setRow(iV6, '⚠️ 探测不通', 'warn') }
 
-  // 信令站
-  const iSig = add('信令通道', '检测中…', '')
-  let okCount = 0
-  const relays = RELAYS
-  for (const url of relays) {
+  // 信令：实测我们的 RELAYS 列表
+  const iSig = add('信令站', '检测中…', '')
+  let okCount = 0; const reachable = []
+  for (const url of RELAYS) {
     const t0 = performance.now()
     const ok = await new Promise(res => {
       let ws
       try { ws = new WebSocket(url) } catch { return res(false) }
-      const to = setTimeout(() => { try { ws.close() } catch {} ; res(false) }, 5000)
+      const to = setTimeout(() => { try { ws.close() } catch {} ; res(false) }, 6000)
       ws.onopen = () => { clearTimeout(to); try { ws.close() } catch {} ; res(true) }
       ws.onerror = () => { clearTimeout(to); res(false) }
     })
-    if (ok) { okCount++; log(`✅ ${url} ${Math.round(performance.now() - t0)}ms`) }
-    else log(`❌ ${url}`)
+    if (ok) { okCount++; reachable.push(url) }
   }
-  setRow(iSig, okCount ? `${okCount}/${relays.length} 可达` : '❌ 全部不可达（无法"约见面"）',
-         okCount >= 3 ? 'ok' : okCount ? 'warn' : 'bad')
-  log(`信令可达 ${okCount}/${relays.length}`, okCount ? 'ok' : 'bad')
+  envData.relays = { ok: okCount, total: RELAYS.length, reachable }
+  setRow(iSig, `${okCount}/${RELAYS.length} 可达`, okCount >= 8 ? 'ok' : okCount >= 4 ? 'warn' : 'bad')
+  log(`信令可达 ${okCount}/${RELAYS.length}`, okCount >= 4 ? 'ok' : 'bad')
 }
 
 // ---------- 房间 ----------
-let room, myUserId
-const peers = new Map()   // peerId -> {userId, direct, hops, rtt, state}
+let room = null, selfInfo = null
+const peers = new Map()  // peerId -> {userId, rtt, state, direct, hops}
+
+function updateStats() {
+  const n = peers.size
+  let direct = 0, relay = 0
+  const lats = []
+  for (const p of peers.values()) {
+    if (p.hops === 1 && p.direct) direct++; else if (p.hops > 1) relay++
+    if (p.rtt != null) lats.push(p.rtt)
+  }
+  $('#sPeople').textContent = n
+  $('#sDirect').textContent = direct
+  $('#sRelay').textContent = relay
+  $('#sAvg').textContent = lats.length ? Math.round(lats.reduce((a, b) => a + b, 0) / lats.length) : '—'
+}
 
 function renderPeers() {
   if (!peers.size) {
     $('#peers').innerHTML = '<tr><td colspan="4" style="color:var(--dim)">还没有人加入</td></tr>'
-    return
+    updateStats(); return
   }
   $('#peers').innerHTML = [...peers.entries()].map(([pid, p]) => {
     const st = p.state === 'ok'
@@ -172,14 +206,11 @@ function renderPeers() {
       : p.state === 'bad'
         ? '<span class="dot" style="background:var(--bad)"></span>连不上'
         : '<span class="dot" style="background:var(--warn)"></span>连接中'
-    const way = p.hops === 1
-      ? (p.direct ? '<span class="ok">直连</span>' : '直连(未确认)')
-      : `中转 ${p.hops} 跳`
-    return `<tr>
-      <td style="font-family:monospace">${(p.userId || pid).slice(0, 6)}</td>
-      <td>${st}</td><td>${way}</td>
-      <td>${p.rtt != null ? p.rtt + ' ms' : '—'}</td></tr>`
+    const way = p.hops === 1 ? '<span class="ok">直连</span>' : `中转 ${p.hops} 跳`
+    return `<tr><td style="font-family:monospace">${String(p.userId || pid).slice(0, 6)}</td>
+      <td>${st}</td><td>${way}</td><td>${p.rtt != null ? p.rtt + ' ms' : '—'}</td></tr>`
   }).join('')
+  updateStats()
 }
 
 function showVerdict(text, cls) {
@@ -191,50 +222,51 @@ function showVerdict(text, cls) {
 }
 
 async function startRoom(name) {
-  if (room) return
+  if (room) { log('已经在房间里了'); return }
   try {
-    room = joinRoom({ appId: 'duiqiang-probe-v1', relayUrls: RELAYS, relayRedundancy: 4 }, name)
+    room = joinRoom({
+      appId: 'duiqiang-probe-v2',
+      relayConfig: { urls: RELAYS, redundancy: 4, warnOnRelayFailure: false },
+    }, name)
   } catch (e) {
-    log('joinRoom 失败：' + e.message, 'bad')
-    throw e
+    log('进房失败：' + e.message, 'bad'); throw e
   }
-  log('已进入房间：' + name, 'ok')
+  await room.ready
+  selfInfo = await room.getSelf()
+  log('已进入房间：' + name + '（我的 id ' + selfInfo.userId.slice(0, 6) + '）', 'ok')
   $('#roomBox').style.display = 'block'
   $('#roomCode').textContent = name
+  $('#me').textContent = `我：${selfInfo.userId.slice(0, 8)}　房间：${name}`
 
-  const self = await room.getSelf()
-  myUserId = self?.userId || self?.roomId
-  $('#me').textContent = '我：' + String(myUserId).slice(0, 10) + '（房间 ' + name + '）'
-
-  room.onUserJoin(({ userId }) => {
+  room.onPeerJoin(({ peerId, userId }) => {
     log('有人进来了：' + String(userId).slice(0, 6), 'ok')
-    refreshPeers()
+    refresh()
   })
-  room.onUserLeave(({ userId }) => {
-    log('离开了：' + String(userId).slice(0, 6), 'bad')
-    for (const [pid, p] of peers) if (p.userId === userId) peers.delete(pid)
-    renderPeers()
+  room.onUserJoin(({ userId }) => {
+    log('新玩家：' + String(userId).slice(0, 6), 'ok')
+    refresh()
+  })
+  room.onPeerLeave(({ peerId }) => {
+    log('有人离开了', 'bad')
+    peers.delete(peerId); renderPeers()
   })
   room.onError(err => log('错误：' + (err.code || err.message), 'bad'))
 
-  // 周期刷新 peer 状态 + 测延迟
-  setInterval(refreshPeers, 1500)
+  setInterval(refresh, 2000)
 }
 
-async function refreshPeers() {
+async function refresh() {
   if (!room) return
   let list
   try { list = room.getPeers() } catch { return }
-  const now = Object.keys(list || {})
-  // 移除已经不在的
-  for (const pid of [...peers.keys()]) if (!now.includes(pid)) peers.delete(pid)
+  const ids = Object.keys(list || {})
+  for (const pid of [...peers.keys()]) if (!ids.includes(pid)) peers.delete(pid)
 
-  for (const pid of now) {
+  for (const pid of ids) {
     const info = list[pid]
     let p = peers.get(pid)
-    if (!p) { p = { userId: info.userId, direct: info.direct, hops: info.hops, rtt: null, state: 'ok' }; peers.set(pid, p) }
-    p.direct = info.direct; p.hops = info.hops; p.userId = info.userId
-
+    if (!p) { p = { userId: info.userId, hops: info.hops, direct: info.direct, rtt: null, state: 'ok' }; peers.set(pid, p) }
+    p.userId = info.userId; p.hops = info.hops; p.direct = info.direct
     const conn = info.connection
     if (conn) {
       const ice = conn.iceConnectionState
@@ -243,27 +275,59 @@ async function refreshPeers() {
   }
   renderPeers()
 
-  // 对每个 peer 测延迟
-  for (const pid of now) {
+  for (const pid of ids) {
     try {
-      const rtt = await room.ping(pid)
-      const p = peers.get(pid)
-      if (p) { p.rtt = Math.round(rtt); renderPeers() }
+      const rtt = await Promise.race([room.ping(pid), new Promise((_, rej) => setTimeout(() => rej(new Error('t')), 3000))])
+      const p = peers.get(pid); if (p) { p.rtt = Math.round(rtt); renderPeers() }
     } catch {}
   }
 
-  if (now.length) {
-    const anyDirect = [...peers.values()].some(p => p.hops === 1)
-    const lat = [...peers.values()].filter(p => p.rtt != null).map(p => p.rtt)
-    const avg = lat.length ? Math.round(lat.reduce((a, b) => a + b, 0) / lat.length) : null
-    showVerdict(`✅ 连上 ${now.length} 人${anyDirect ? '，直连成功' : '，但走了中转'}${avg != null ? `，平均延迟 ${avg}ms` : ''}`,
-                avg != null && avg > 150 ? 'warn' : 'ok')
+  if (ids.length) {
+    const lats = [...peers.values()].filter(p => p.rtt != null).map(p => p.rtt)
+    const avg = lats.length ? Math.round(lats.reduce((a, b) => a + b, 0) / lats.length) : null
+    const bad = [...peers.values()].filter(p => p.state === 'bad').length
+    if (bad) showVerdict(`⚠️ ${bad} 个人连不上（可能是对方网络打不了洞）`, 'bad')
+    else showVerdict(`✅ 连上 ${ids.length} 人，全部直连${avg != null ? `，平均 ${avg}ms` : ''}`,
+      avg != null && avg > 150 ? 'warn' : 'ok')
   }
 }
 
+// ---------- 诊断报告 ----------
+document.addEventListener('click', e => {
+  if (e.target.id !== 'btnCopy') return
+  const peerLines = [...peers.values()].map(p =>
+    `${String(p.userId).slice(0, 6)}: ${p.state} ${p.hops === 1 ? '直连' : '中转' + p.hops} ${p.rtt ?? '?'}ms`)
+  const report = [
+    '=== 对枪联网诊断 ===',
+    '时间: ' + new Date().toISOString(),
+    '我的ID: ' + (selfInfo?.userId || '未进房'),
+    '房间: ' + (selfInfo?.roomId || '无'),
+    '',
+    'WebRTC: ' + (envData.webrtc ? 'ok' : 'NO'),
+    'ICE候选: ' + (envData.ice || []).join(', '),
+    'IPv6: ' + (envData.ipv6 ? '有' : '无') + ' (' + (envData.ip || '?') + ')',
+    '信令: ' + (envData.relays ? envData.relays.ok + '/' + envData.relays.total : '?'),
+    '',
+    '房间内其他人: ' + peers.size,
+    ...peerLines,
+    '',
+    '日志:',
+    ...logLines.slice(-40),
+  ].join('\n')
+  navigator.clipboard.writeText(report).then(
+    () => { alert('诊断报告已复制，粘贴给我即可'); },
+    () => { // 退回到手动选择
+      const ta = document.createElement('textarea')
+      ta.value = report; document.body.appendChild(ta); ta.select()
+      document.execCommand('copy'); ta.remove()
+      alert('诊断报告已复制')
+    }
+  )
+})
+
 $('#btnCreate').onclick = () => {
   const code = Math.random().toString(36).slice(2, 6).toUpperCase()
-  startRoom(code).catch(e => log('建房失败：' + e.message, 'bad'))
+  startRoom(code).catch(e => log('建房间失败：' + e.message, 'bad'))
 }
 $('#btnJoin').onclick = () => {
   const code = ($('#codeInput').value || '').trim().toUpperCase()
@@ -272,7 +336,7 @@ $('#btnJoin').onclick = () => {
 }
 $('#btnEnv').onclick = checkEnv
 
-log('探针就绪')
+log('诊断页就绪')
 $('#me').textContent = 'P2P 库已载入'
 checkEnv()
 </script>

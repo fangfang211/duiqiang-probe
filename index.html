@@ -97,6 +97,22 @@ const RELAYS = [
   'wss://relay.minibolt.info', 'wss://relay.nostr.net', 'wss://relay.fundstr.me'
 ]
 
+// ---------- 中转凭证（Cloudflare TURN）----------
+// 拿到就启用中转；拿不到就退化为纯 P2P（严格 NAT 的人会连不上）
+const TURN_ENDPOINT = window.TURN_ENDPOINT || ''
+async function loadTurnCreds() {
+  if (!TURN_ENDPOINT) return null
+  try {
+    const ctl = new AbortController()
+    setTimeout(() => ctl.abort(), 8000)
+    const r = await fetch(TURN_ENDPOINT, { signal: ctl.signal, cache: 'no-store' })
+    if (!r.ok) return null
+    const j = await r.json()
+    if (!j || !j.urls) return null
+    return j
+  } catch { return null }
+}
+
 const $ = s => document.querySelector(s)
 const logLines = []
 const log = (m, c) => {
@@ -159,6 +175,11 @@ async function checkEnv() {
   } catch { setRow(iV6, '⚠️ 探测不通', 'warn') }
 
   // 信令：实测我们的 RELAYS 列表
+  add('中转(TURN)', window.TURN_CREDS && window.TURN_CREDS.urls
+    ? '✅ 已启用（连不上的人会走中转）'
+    : '⚠️ 未启用（严格 NAT 的人会连不上）',
+    window.TURN_CREDS ? 'ok' : 'warn')
+
   const iSig = add('信令站', '检测中…', '')
   let okCount = 0; const reachable = []
   for (const url of RELAYS) {
@@ -178,7 +199,7 @@ async function checkEnv() {
 }
 
 // ---------- 房间 ----------
-let room = null, selfInfo = null
+let room = null, selfInfo = null, turnFailCount = 0
 const peers = new Map()  // peerId -> {userId, rtt, state, direct, hops}
 
 function updateStats() {
@@ -224,10 +245,14 @@ function showVerdict(text, cls) {
 async function startRoom(name) {
   if (room) { log('已经在房间里了'); return }
   try {
-    room = joinRoom({
+    const cfg = {
       appId: 'duiqiang-probe-v2',
       relayConfig: { urls: RELAYS, redundancy: 4, warnOnRelayFailure: false },
-    }, name)
+    }
+    if (window.TURN_CREDS && window.TURN_CREDS.urls) {
+      cfg.turnConfig = [window.TURN_CREDS]
+    }
+    room = joinRoom(cfg, name)
   } catch (e) {
     log('进房失败：' + e.message, 'bad'); throw e
   }
@@ -250,7 +275,17 @@ async function startRoom(name) {
     log('有人离开了', 'bad')
     peers.delete(peerId); renderPeers()
   })
-  room.onError(err => log('错误：' + (err.code || err.message), 'bad'))
+  room.onError(err => {
+    if (err.code === 'peer-connect-failed') {
+      log('⚠️ 和某人连不上（对方网络打洞失败）' + (err.turnConfigured ? '，已尝试中转仍失败' : '，当前未启用中转'), 'bad')
+      turnFailCount++
+      if (!err.turnConfigured && turnFailCount >= 1) {
+        log('   建议：让对方换手机热点重试；或联系我开启中转', 'warn')
+      }
+    } else {
+      log('错误：' + (err.code || err.message), 'bad')
+    }
+  })
 
   setInterval(refresh, 2000)
 }
@@ -326,10 +361,12 @@ document.addEventListener('click', e => {
 })
 
 $('#btnCreate').onclick = () => {
+  if (room) return alert('已经在房间里了，刷新页面才能换房间')
   const code = Math.random().toString(36).slice(2, 6).toUpperCase()
   startRoom(code).catch(e => log('建房间失败：' + e.message, 'bad'))
 }
 $('#btnJoin').onclick = () => {
+  if (room) return alert('已经在房间里了，刷新页面才能换房间')
   const code = ($('#codeInput').value || '').trim().toUpperCase()
   if (code.length < 3) return alert('请输入房间码')
   startRoom(code).catch(e => log('加入失败：' + e.message, 'bad'))
@@ -338,7 +375,12 @@ $('#btnEnv').onclick = checkEnv
 
 log('诊断页就绪')
 $('#me').textContent = 'P2P 库已载入'
-checkEnv()
+loadTurnCreds().then(c => {
+  window.TURN_CREDS = c
+  if (c) log('✅ 已获取中转凭证，严格 NAT 的人也能连上', 'ok')
+  else if (TURN_ENDPOINT) log('⚠️ 中转凭证获取失败，仅纯 P2P', 'warn')
+  checkEnv()
+})
 </script>
 </body>
 </html>
